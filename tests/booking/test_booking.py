@@ -11,6 +11,8 @@ from booking_manager.services.booking_service import BookingService
 from booking_manager.services.employee_schedule_service import EmployeeScheduleService
 from booking_manager.services.employee_day_off_service import EmployeeDayOffService
 from booking_manager.constants import ServiceStatus
+
+from src.booking_manager.constants import BookingStatus
 from tests.factories.services import ServicesFactory, EmployeeServicesFactory, TEST_SERVICE_DURATION, TEST_SERVICE_PRICE
 from tests.factories.users import ClientFactory, EmployeeFactory
 
@@ -64,6 +66,17 @@ class TestBookings(TestCase):
             client=client or self.client_user.client_profile,
             employee_service=employee_service or self.employee_service,
             start_at=start_at or self.start_at,
+        )
+
+    def create_test_past_booking(self):
+        start_at = timezone.make_aware(
+            datetime(2026, 7, 29, 12, 0)
+        )
+        #Создаём запись не через сервис, что б обойти валидацию и создать запись в прошлом
+        return Bookings.objects.create(
+            client=self.client_user.client_profile,
+            employee_service=self.employee_service,
+            start_at=start_at,
         )
 
     #Проверяем что запись создалась и получаем данные которые ожидаем получить
@@ -189,3 +202,62 @@ class TestBookings(TestCase):
         with self.assertRaises(ValidationError):
             self.create_test_booking()
         self.assertEqual(Bookings.objects.count(), 0)
+
+
+    #Тест отмены записи
+    def test_cancelled_booking(self):
+        booking = self.create_test_booking()
+        reason = "test reason"
+        BookingService.cancel_booking(booking=booking, reason=reason)
+        self.assertEqual(Bookings.objects.count(), 1)
+        self.assertEqual(booking.status, BookingStatus.CANCELLED)
+        self.assertEqual(booking.cancellation_reason, reason)
+
+    #Тест невозможности отмены без причины
+    def test_cancelled_booking_without_reason(self):
+        booking = self.create_test_booking()
+        with self.assertRaises(ValidationError):
+            BookingService.cancel_booking(booking=booking, reason=None)
+        self.assertEqual(Bookings.objects.count(), 1)
+
+    #Тест ошибки завершения записи
+    def test_not_completed_booking(self):
+        booking = self.create_test_booking()
+        with self.assertRaises(ValidationError):
+            BookingService.complete_booking(booking)
+
+    #Тест выполнения записи
+    def test_completed_booking(self):
+        booking = self.create_test_past_booking()
+        BookingService.complete_booking(booking)
+        self.assertEqual(Bookings.objects.count(), 1)
+        self.assertEqual(booking.status, BookingStatus.COMPLETED)
+
+
+    #Тест отметки неявки клиента
+    def test_mark_no_show(self):
+        booking = self.create_test_past_booking()
+        BookingService.complete_booking(booking)
+        BookingService.mark_no_show(booking)
+        self.assertEqual(Bookings.objects.count(), 1)
+        self.assertEqual(booking.status, BookingStatus.NO_SHOW)
+
+    #Тест невозможности поставить неявку, если запись не завершена
+    def test_not_mark_no_show(self):
+        booking = self.create_test_past_booking()
+        with self.assertRaises(ValidationError):
+            BookingService.mark_no_show(booking)
+        self.assertEqual(Bookings.objects.count(), 1)
+
+
+    def test_reschedule_booking(self):
+        booking = self.create_test_booking()
+        new_start_at = timezone.make_aware(
+            datetime(2026, 8, 13, 12, 0)
+        )
+        new_booking = BookingService.reschedule_booking(booking=booking, new_start_at=new_start_at)
+        self.assertEqual(Bookings.objects.count(), 2)
+        self.assertEqual(booking.status, BookingStatus.RESCHEDULED)
+        self.assertEqual(new_booking.status, BookingStatus.CONFIRMED)
+        self.assertEqual(new_booking.start_at, new_start_at)
+

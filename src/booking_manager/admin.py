@@ -1,7 +1,9 @@
 from django import forms
-from django.contrib import admin
+from django.contrib import admin, messages
 from booking_manager.models import Services, Categories, Bookings, Reviews, EmployeeService, PromoCodes, PromoUsage, Notification, EmployeeDayOff, EmployeeSchedule, SalonSchedule
 from django.contrib.admin.widgets import AdminTimeWidget
+
+from booking_manager.services.booking_service import BookingService
 
 
 @admin.register(Services)
@@ -62,8 +64,20 @@ class BookingAdmin(admin.ModelAdmin):
     )
     list_editable = ("status",)
     list_per_page = 20
-    readonly_fields = ("discount_amount", "final_price", "total_price" )
+    readonly_fields = ("discount_amount", "final_price", "total_price", "end_at" )
     ordering = ("start_at",)
+
+    change_form_template = "admin/booking_manager/bookings/change_form.html"
+
+    def response_change(self, request, obj):
+        if "_cancel_booking" in request.POST:
+            BookingService.cancel_booking(obj)
+
+        if "_reschedule_booking" in request.POST:
+            BookingService.reschedule_booking(obj)
+
+        return super().response_change(request, obj)
+
 
 
 class DayOffForm(forms.ModelForm):

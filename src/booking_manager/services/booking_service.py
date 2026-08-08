@@ -26,6 +26,13 @@ class BookingService:
             })
 
     @staticmethod
+    def _validate_complete_booking_in_future(end_at):
+        if end_at > timezone.now():
+            raise ValidationError({
+                'end_at': 'Нельзя завершить запись, которая еще не состоялась',
+            })
+
+    @staticmethod
     def _validate_employee_day_off(employee, start_at):
         if EmployeeDayOff.objects.filter(
             employee=employee,
@@ -112,7 +119,7 @@ class BookingService:
         return discount
 
     @staticmethod
-    def create_booking(client, employee_service, start_at, promo_code = None, **kwargs):
+    def create_booking(client, employee_service, start_at, promo_code = None, discount_amount=None, **kwargs):
         employee = employee_service.employee
         weekday = start_at.weekday()
         duration = employee_service.duration
@@ -133,9 +140,9 @@ class BookingService:
         BookingService._validate_time_conflict_client(client, start_at, end_at)
 
 
-        discount = Decimal('0.00')
         with transaction.atomic():
             code = None
+            discount = Decimal("0.00")
             if promo_code:
                 try:
                     code = PromoCodes.objects.get(
@@ -163,6 +170,7 @@ class BookingService:
                 discount_amount=discount,
                 **kwargs
             )
+
             if code:
                 PromoUsage.objects.create(
                     promo=code,
@@ -184,6 +192,8 @@ class BookingService:
 
     @staticmethod
     def complete_booking(booking):
+        #Проверка времени завершения услуги
+        BookingService._validate_complete_booking_in_future(booking.end_at)
         if booking.status != BookingStatus.CONFIRMED:
             raise ValidationError(
                 "Завершить можно только подтверждённую запись"
@@ -195,14 +205,16 @@ class BookingService:
 
     @staticmethod
     def cancel_booking(booking, reason):
+        if not reason:
+            raise ValidationError("Нельзя отменить запись без причины")
         if booking.status != BookingStatus.CONFIRMED:
             raise ValidationError("Отменить можно только подтверждённую запись")
 
         booking.status = BookingStatus.CANCELLED
         booking.cancelled_at = timezone.now()
+        booking.cancellation_reason = reason
 
-        if reason:
-            booking.cancellation_reason = reason
+
 
         booking.save(update_fields=[
             'status',

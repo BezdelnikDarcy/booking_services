@@ -38,3 +38,10 @@ class BookingSerializer(serializers.ModelSerializer):
 
 class BookingRescheduleSerializer(serializers.Serializer):
     new_start_at = serializers.DateTimeField()
+
+
+class BookingCancelSerializer(serializers.Serializer):
+    reason = serializers.CharField()
+
+class BookingBlankSerializer(serializers.Serializer):
+    pass

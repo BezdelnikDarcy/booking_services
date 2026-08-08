@@ -10,6 +10,9 @@ from drf_spectacular.utils import extend_schema
 from account.models.users import UserType
 from booking_manager.services.booking_service import BookingService
 
+from booking_manager.v1.serializers.bookings import BookingCancelSerializer
+
+from booking_manager.v1.serializers.bookings import BookingBlankSerializer
 
 
 class BookingActionBaseView(APIView):
@@ -99,13 +102,12 @@ class BookingDetailApiView(BookingActionBaseView):
 
 @extend_schema(tags=["Bookings"])
 class BookingMarkNoShowApiView(BookingActionBaseView):
-    serializer_class = BookingSerializer
+    serializer_class = BookingBlankSerializer
 
     @extend_schema(
         summary="Поставить неявку по записи",
         description="Ставит неявку на запись по идентификатору",
-        request=BookingSerializer,
-        responses={200: BookingSerializer},
+        request=BookingBlankSerializer,
     )
     def post(self, request, pk):
         self.check_employee_or_admin(request)
@@ -120,13 +122,12 @@ class BookingMarkNoShowApiView(BookingActionBaseView):
 
 @extend_schema(tags=["Bookings"])
 class BookingCompleteApiView(BookingActionBaseView):
-    serializer_class = BookingSerializer
+    serializer_class = BookingBlankSerializer
 
     @extend_schema(
         summary="Завершает запись",
         description="Завершает запись по идентификатору",
-        request=BookingSerializer,
-        responses={200: BookingSerializer},
+        request=BookingBlankSerializer,
     )
     def post(self, request, pk):
         self.check_employee_or_admin(request)
@@ -139,14 +140,14 @@ class BookingCompleteApiView(BookingActionBaseView):
 
 @extend_schema(tags=["Bookings"])
 class BookingCancelApiView(BookingActionBaseView):
-    serializer_class = BookingSerializer
+    serializer_class = BookingCancelSerializer
 
 
     @extend_schema(
         summary="Отменяет запись",
         description="Отменяет запись по идентификатору",
-        request=BookingSerializer,
-        responses={200: BookingSerializer},
+        request=BookingCancelSerializer,
+        responses={200: BookingCancelSerializer},
     )
     def post(self, request, pk):
         self.check_employee_or_admin(request)
@@ -162,7 +163,7 @@ class BookingRescheduleApiView(BookingActionBaseView):
     @extend_schema(
         summary="Переносит запись",
         description="Переносит запись по идентификатору",
-        request=BookingSerializer,
+        request=BookingRescheduleSerializer,
         responses={200: BookingSerializer},
     )
     def post(self, request, pk):
