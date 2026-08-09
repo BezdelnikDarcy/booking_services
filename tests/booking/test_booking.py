@@ -1,4 +1,3 @@
-
 from datetime import time, datetime, date, timedelta
 from django.core.exceptions import ValidationError
 from django.utils import timezone
@@ -6,13 +5,12 @@ from django.test import TestCase, Client
 from booking_manager.models.bookings import Bookings
 from booking_manager.models.salon_schedule import SalonSchedule
 from booking_manager.models.employee_schedule import EmployeeSchedule
-from booking_manager.models import EmployeeDayOff
 from booking_manager.services.booking_service import BookingService
 from booking_manager.services.employee_schedule_service import EmployeeScheduleService
 from booking_manager.services.employee_day_off_service import EmployeeDayOffService
 from booking_manager.constants import ServiceStatus
 
-from src.booking_manager.constants import BookingStatus
+from booking_manager.constants import BookingStatus
 from tests.factories.services import ServicesFactory, EmployeeServicesFactory, TEST_SERVICE_DURATION, TEST_SERVICE_PRICE
 from tests.factories.users import ClientFactory, EmployeeFactory
 

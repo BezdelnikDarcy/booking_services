@@ -40,9 +40,9 @@ class ReviewListApiView(APIView):
             raise NotAuthenticated("Необходимо авторизоваться.")
         if request.user.user_type != UserType.CLIENT :
             raise PermissionDenied("Отзывы могут оставлять только клиенты.")
-        serializer = ReviewsSerializer(data=request.data)
+        serializer = ReviewsSerializer(data=request.data, context={"request": request})
         if serializer.is_valid():
-            serializer.save(client=request.user.client_profile)
+            serializer.save()
             return Response(serializer.data, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 

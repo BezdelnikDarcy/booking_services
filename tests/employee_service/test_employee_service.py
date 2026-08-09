@@ -1,101 +1,39 @@
-
-from datetime import time, datetime, date, timedelta
-from django.core.exceptions import ValidationError
-from django.utils import timezone
 from decimal import Decimal
 from rest_framework.test import APITestCase, APIClient
-from account.models.users import Users
 from django.urls import reverse
-from booking_manager.models.bookings import Bookings
-from booking_manager.models.categories import Categories
-from booking_manager.models.services import Services
 from booking_manager.models.employee_service import EmployeeService
-from booking_manager.models.salon_schedule import SalonSchedule
-from booking_manager.models.employee_schedule import EmployeeSchedule
-from booking_manager.models import EmployeeDayOff
-from booking_manager.services.booking_service import BookingService
-from booking_manager.services.employee_schedule_service import EmployeeScheduleService
-from booking_manager.services.employee_day_off_service import EmployeeDayOffService
-
-from account.models.users import UserType
 from rest_framework import status
-
-from booking_manager.constants import ServiceStatus
+from tests.factories.services import ServicesFactory, TEST_SERVICE_PRICE, TEST_SERVICE_DURATION, \
+    EmployeeServicesFactory
+from tests.factories.users import AdminFactory, TEST_PASSWORD, EmployeeFactory, ClientFactory
 
 
 class TestAdminEmployeeServiceAPI(APITestCase):
     def setUp(self):
-         self.client = APIClient()
-
-         self.admin_email ="test_admin@test.com"
-         self.admin_phone = "1234"
-         self.admin_user = Users.objects.create_user(
-            email=self.admin_email,
-            password="test",
-            phone=self.admin_phone,
-            user_type = UserType.ADMIN,
-         )
-         token_url = reverse('token_obtain_pair')
-         response = self.client.post(token_url, data={
-             'email': self.admin_email,
-             'password': 'test',
-         })
-         self.access_token = response.data['access']
-
-         self.client.credentials(HTTP_AUTHORIZATION=f"JWT {self.access_token}")
-
-
-         self.employee_email ="test_employee@test.com"
-         self.employee_phone = "12345"
-
-
-         self.category = Categories.objects.create(
-            name = "test_category",
-         )
-         self.name_service = "test_name_service"
-         self.price = 50
-         self.duration = 40
-
-    def create_service(self, name, category):
-        return Services.objects.create(
-            name = name,
-            status = ServiceStatus.ACTIVE,
-            category = category,
-        )
-
-    def create_employee(self, email, phone, first_name=None):
-        return Users.objects.create_user(
-             email=email,
-             password="test",
-             phone=phone,
-             first_name=first_name,
-             user_type = UserType.EMPLOYEE,
-            )
-
-
-    def create_employee_service(self, employee, service, price, duration):
-        return EmployeeService.objects.create(
-            employee = employee,
-            service = service,
-            price = price,
-            duration = duration,
-        )
-
+        self.client = APIClient()
+        self.admin_user = AdminFactory()
+        token_url = reverse('token_obtain_pair')
+        response = self.client.post(token_url, data={
+            'email': self.admin_user.email,
+            'password': TEST_PASSWORD,
+        })
+        self.access_token = response.data['access']
+        self.client.credentials(HTTP_AUTHORIZATION=f"JWT {self.access_token}")
 
 
 
     #Тест создание услуги мастера, я опустил момент создания категории и самой услуги
     def test_create_employee_service_success(self):
-        employee = self.create_employee(self.employee_email, self.employee_phone)
-        service = self.create_service(self.name_service, self.category)
+        employee = EmployeeFactory()
+        service = ServicesFactory()
 
 
         employee_service_create_url = reverse('employee-services')
         data = {
             'employee': employee.employee_profile.id,
             'service': service.id,
-            'price': self.price,
-            'duration': self.duration,
+            'price': TEST_SERVICE_PRICE,
+            'duration': TEST_SERVICE_DURATION,
         }
         response = self.client.post(employee_service_create_url, data=data)
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
@@ -103,10 +41,11 @@ class TestAdminEmployeeServiceAPI(APITestCase):
 
     #Тест изменение услуги мастера
     def test_update_employee_service_success(self):
-        employee = self.create_employee(self.employee_email, self.employee_phone)
-        service = self.create_service(self.name_service, self.category)
+        employee = EmployeeFactory()
+        service = ServicesFactory()
 
-        employee_service = self.create_employee_service(employee.employee_profile, service, price=self.price, duration=self.duration)
+
+        employee_service = EmployeeServicesFactory(employee=employee.employee_profile, service=service)
         employee_service_update_url = reverse('employee-service', args=[employee_service.id])
         data = {
             'employee': employee.employee_profile.id,
@@ -125,10 +64,10 @@ class TestAdminEmployeeServiceAPI(APITestCase):
 
     #Тест на фильтрацию по мастеру или услуге
     def test_filter_employee_service(self):
-        service = self.create_service(self.name_service, self.category)
+        service = ServicesFactory()
         for num in range(15):
-            employee = self.create_employee(email=f"test_employee_{num}@test.com", phone=int(f"123455{num}"))
-            self.create_employee_service(employee=employee.employee_profile, service=service, price=self.price+10*num, duration=self.duration+5*num)
+            employee = EmployeeFactory()
+            EmployeeServicesFactory(employee=employee.employee_profile, service=service, price=TEST_SERVICE_PRICE+10*num, duration=TEST_SERVICE_DURATION+5*num)
 
         employee_service_filter_url = reverse('employee-services')
         data = {
@@ -143,12 +82,15 @@ class TestAdminEmployeeServiceAPI(APITestCase):
         results = response.data.get('results', response.data)
         self.assertEqual(len(results), 3)
 
-
+    #Тест поиска в услугах мастерах
     def test_search_employee_service(self):
-        service = self.create_service(self.name_service, self.category)
+        service = ServicesFactory()
         for num in range(15):
-            employee = self.create_employee(email=f"test_employee_{num}@test.com", phone=f"123455{num}", first_name=f"employee_{num}")
-            self.create_employee_service(employee=employee.employee_profile, service=service, price=self.price+10*num, duration=self.duration+5*num)
+            employee = EmployeeFactory(
+                first_name=f"Employee_{num}",
+            )
+            EmployeeServicesFactory(service=service, employee=employee.employee_profile)
+
 
         employee_service_filter_url = reverse('employee-services')
         data = {"search": "oyee_1"}
@@ -160,10 +102,10 @@ class TestAdminEmployeeServiceAPI(APITestCase):
 
     #Проверка пагинации
     def test_paginate_employee_service(self):
-        service = self.create_service(self.name_service, self.category)
+        service = ServicesFactory()
         for num in range(15):
-            employee = self.create_employee(email=f"test_employee_{num}@test.com", phone=int(f"123455{num}"))
-            self.create_employee_service(employee=employee.employee_profile, service=service, price=self.price+num, duration=self.duration+num)
+            employee = EmployeeFactory()
+            EmployeeServicesFactory(employee=employee.employee_profile, service=service, price=TEST_SERVICE_PRICE+10*num, duration=TEST_SERVICE_DURATION+5*num)
 
         employee_service_filter_url = reverse('employee-services')
         #Первая страница(по дефолту 10 записей)
@@ -189,20 +131,16 @@ class TestAdminEmployeeServiceAPI(APITestCase):
         # Проверка, что страница "previous" существует
         self.assertIsNotNone(response.data['previous'])
 
-
+    #Тест на ввод не корректной цены
     def test_not_valid_price(self):
-        service = self.create_service(self.name_service, self.category)
-        employee = self.create_employee(
-            email=self.employee_email,
-            phone=self.employee_phone,
-            first_name="employee"
-        )
+        service = ServicesFactory()
+        employee = EmployeeFactory()
         employee_service_create_url = reverse('employee-services')
         data = {
             'employee': employee.employee_profile.id,
             'service': service.id,
             'price': -10,
-            'duration': self.duration,
+            'duration': TEST_SERVICE_DURATION,
         }
 
         response = self.client.post(employee_service_create_url, data=data)
@@ -210,19 +148,15 @@ class TestAdminEmployeeServiceAPI(APITestCase):
         self.assertEqual(EmployeeService.objects.count(), 0)
 
 
-
+    #Тест ввода не корректной длительности
     def test_not_valid_duration(self):
-        service = self.create_service(self.name_service, self.category)
-        employee = self.create_employee(
-            email=self.employee_email,
-            phone=self.employee_phone,
-            first_name="employee"
-        )
+        service = ServicesFactory()
+        employee = EmployeeFactory()
         employee_service_create_url = reverse('employee-services')
         data = {
             'employee': employee.employee_profile.id,
             'service': service.id,
-            'price': self.price,
+            'price': TEST_SERVICE_PRICE,
             'duration': 3,
         }
 
@@ -231,18 +165,15 @@ class TestAdminEmployeeServiceAPI(APITestCase):
         self.assertEqual(EmployeeService.objects.count(), 0)
 
 
+    #Тест ввода не корретного индетификационного номера сервиса
     def test_not_valid_id_service(self):
-        employee = self.create_employee(
-            email=self.employee_email,
-            phone=self.employee_phone,
-            first_name="employee"
-        )
+        employee = EmployeeFactory()
         employee_service_create_url = reverse('employee-services')
         data = {
             'employee': employee.employee_profile.id,
             'service': 777,
-            'price': self.price,
-            'duration': self.duration,
+            'price': TEST_SERVICE_PRICE,
+            'duration': TEST_SERVICE_DURATION,
         }
 
         response = self.client.post(employee_service_create_url, data=data)
@@ -254,61 +185,32 @@ class TestClientEmployeeServiceAPI(APITestCase):
     def setUp(self):
          self.client = APIClient()
 
-         self.email ="test_client_user@test.com"
-         self.phone = "89543123"
-         self.client_user = Users.objects.create_user(
-            email=self.email,
-            password="test",
-            phone=self.phone,
-         )
+         self.client_user = ClientFactory()
          token_url = reverse('token_obtain_pair')
          response = self.client.post(token_url, data={
-             'email': self.email,
-             'password': 'test',
+             'email': self.client_user.email,
+             'password': TEST_PASSWORD,
          })
          self.access_token = response.data['access']
 
          self.client.credentials(HTTP_AUTHORIZATION=f"JWT {self.access_token}")
 
-         self.category = Categories.objects.create(
-            name = "test_category",
-         )
          self.name_service = "test_name_service"
-         self.price = 50
-         self.duration = 40
 
+         self.service = ServicesFactory()
+         self.employee_user = EmployeeFactory()
 
-         self.service_name = "test_service"
-         self.service = Services.objects.create(
-             name=self.service_name,
-             status=ServiceStatus.ACTIVE,
-             category=self.category,
-         )
-         self.employee_email ="test_employee_user@test.com"
-         self.employee_phone = "45321"
-         self.employee_user = Users.objects.create_user(
-             email=self.employee_email,
-             password="test",
-             phone=self.employee_phone,
-             user_type=UserType.EMPLOYEE,
-         )
-
-         self.employee_service = EmployeeService.objects.create(
-             employee=self.employee_user.employee_profile,
-             service=self.service,
-             price=self.price,
-             duration=self.duration,
-         )
+         self.employee_service = EmployeeServicesFactory(service=self.service, employee=self.employee_user.employee_profile)
 
 
     #Тест создания услуги мастера без прав доступа
     def test_user_create_employee_service(self):
         employee_service_create_url = reverse('employee-services')
         data = {
-            'employee': self.employee_user.id,
+            'employee': self.employee_user.employee_profile.id,
             'service': self.service.id,
-            'price': self.price,
-            'duration': self.duration,
+            'price': TEST_SERVICE_PRICE,
+            'duration': TEST_SERVICE_DURATION,
         }
         response = self.client.post(employee_service_create_url, data=data)
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
@@ -321,10 +223,10 @@ class TestClientEmployeeServiceAPI(APITestCase):
         self.client.credentials(user=None)
         employee_service_create_url = reverse('employee-services')
         data = {
-            'employee': self.employee_user.id,
+            'employee': self.employee_user.employee_profile.id,
             'service': self.service.id,
-            'price': self.price,
-            'duration': self.duration,
+            'price': TEST_SERVICE_PRICE,
+            'duration': TEST_SERVICE_DURATION,
         }
         response = self.client.post(employee_service_create_url, data=data)
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
@@ -353,6 +255,7 @@ class TestClientEmployeeServiceAPI(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["id"], self.employee_service.id)
 
+    #Тест на создание услуги неавотризованым пользователем
     def test_unauthorized_put_employee_service(self):
 
         self.client.credentials(user=None)
@@ -366,10 +269,10 @@ class TestClientEmployeeServiceAPI(APITestCase):
         response = self.client.put(employee_service_detail_put_url, data=data)
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
         self.employee_service.refresh_from_db()
-        self.assertEqual(self.employee_service.price, Decimal(self.price))
-        self.assertEqual(self.employee_service.duration, self.duration)
+        self.assertEqual(self.employee_service.price, Decimal(TEST_SERVICE_PRICE))
+        self.assertEqual(self.employee_service.duration, TEST_SERVICE_DURATION)
 
-
+    #Тест создания услуги клиентом
     def test_client_put_employee_service(self):
 
         employee_service_detail_put_url = reverse('employee-service', args=[self.employee_service.id])
@@ -382,5 +285,5 @@ class TestClientEmployeeServiceAPI(APITestCase):
         response = self.client.put(employee_service_detail_put_url, data=data)
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
         self.employee_service.refresh_from_db()
-        self.assertEqual(self.employee_service.price, Decimal(self.price))
-        self.assertEqual(self.employee_service.duration, self.duration)
+        self.assertEqual(self.employee_service.price, Decimal(TEST_SERVICE_PRICE))
+        self.assertEqual(self.employee_service.duration, TEST_SERVICE_DURATION)
