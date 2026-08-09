@@ -91,24 +91,6 @@ class ReviewDetailApiView(APIView):
             return Response(serializer.data)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-    @extend_schema(
-        summary="Удалить отзыв",
-        description="Удаляет отзыв по идентификатору",
-        responses={204: None},
-    )
-    def delete(self, request, pk):
-        if not request.user.is_authenticated:
-            raise NotAuthenticated("Необходимо авторизоваться.")
-        review = self.get_object(pk)
-        self.check_can_delete_review(request, review)
-        review.delete()
-        return Response(status=status.HTTP_204_NO_CONTENT)
-
-    def check_can_delete_review(self, request, review):
-        if request.user.user_type == UserType.EMPLOYEE:
-            raise PermissionDenied("Мастер не может удалять отзывы")
-        if request.user.user_type == UserType.CLIENT and review.client != request.user.client_profile:
-            raise PermissionDenied("Удалять можно только свой отзыв")
 
     def check_can_edit_review(self, request, review):
         if request.user.user_type != UserType.CLIENT:

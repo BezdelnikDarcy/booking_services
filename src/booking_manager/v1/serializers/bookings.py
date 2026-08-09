@@ -13,16 +13,11 @@ class BookingSerializer(serializers.ModelSerializer):
         write_only=True,
     )
 
-    rescheduled_from = serializers.PrimaryKeyRelatedField(
-        queryset=Bookings.objects.all(),
-        allow_null=True,
-        required=False,
-    )
 
     class Meta:
         model = Bookings
         fields = "__all__"
-        read_only_fields = ("id","client", "final_price", "discount_amount", "total_price", "end_at")
+        read_only_fields = ("id","client", "rescheduled_from", "final_price", "discount_amount", "total_price", "end_at", "status", "cancellation_reason", "cancelled_at", "reminder_sent", "reminder_sent_at")
 
 
     def create(self, validated_data):

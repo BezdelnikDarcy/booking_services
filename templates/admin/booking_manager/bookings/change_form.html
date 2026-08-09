@@ -2,8 +2,38 @@
 
 {% block submit_buttons_bottom %}
 
+    {% if not original %}
+        <div class="submit-row">
+            <input type="submit"
+                   name="_create_booking"
+                   value="Создать запись"
+                   class="default"
+            >
+
+            <a
+                href="{% url 'admin:booking_manager_bookings_changelist' %}"
+                class="button"
+                style="
+                    text-decoration: none;
+                    display: inline-block;
+                    box-sizing: border-box;
+                    height: 35px;
+                    line-height: 15px;
+                    padding: 10px 12px;
+                    vertical-align: middle;
+                "
+            >
+                Назад
+            </a>
+
+        </div>
+
+    {% endif %}
+
+
     {% if original %}
         <div class="submit-row">
+
             <input
                 type="submit"
                 name="_reschedule"
@@ -28,6 +58,23 @@
                 value="Неявка"
             >
 
+            <a
+                href="{% url 'admin:booking_manager_bookings_changelist' %}"
+                class="button"
+                style="
+                    text-decoration: none;
+                    display: inline-block;
+                    box-sizing: border-box;
+                    height: 35px;
+                    line-height: 15px;
+                    padding: 10px 12px;
+                    vertical-align: middle;
+                "
+            >
+                Назад
+            </a>
+
         </div>
     {% endif %}
+
 {% endblock %}

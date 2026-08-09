@@ -45,6 +45,15 @@ class BookingService:
 
 
     @staticmethod
+    def _validate_verified_employee(employee):
+        if not employee.is_verified:
+            raise ValidationError({
+                'is_verified': 'Выберите подтверждённого мастера',
+            })
+
+
+
+    @staticmethod
     def _validate_employee_is_available(employee, weekday, start_at, end_at):
         if not EmployeeSchedule.objects.filter(
             employee=employee,
@@ -126,6 +135,8 @@ class BookingService:
         end_at = start_at + timedelta(minutes=duration)
         #Запрет на создание записи в прошлом
         BookingService._validate_booking_not_in_past(start_at)
+        #Проверка подтверждён ли мастер
+        BookingService._validate_verified_employee(employee)
         #Проверка на выходном ли мастер в этот день
         BookingService._validate_employee_day_off(employee, start_at)
         #Проверка активна ли услуга

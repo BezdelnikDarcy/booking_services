@@ -24,6 +24,7 @@ class TestBookings(TestCase):
          self.client = Client()
          self.client_user = ClientFactory()
          self.employee_user = EmployeeFactory()
+         self.employee_user.employee_profile.is_verified = True
          self.service = ServicesFactory()
          self.employee_service = EmployeeServicesFactory(
              service=self.service,
@@ -261,3 +262,9 @@ class TestBookings(TestCase):
         self.assertEqual(new_booking.status, BookingStatus.CONFIRMED)
         self.assertEqual(new_booking.start_at, new_start_at)
 
+    #Тест невозможности создания записи к неподверждённому мастеру
+    def test_booking_cannot_be_created_unverified_employee(self):
+        self.employee_user.employee_profile.is_verified = False
+
+        with self.assertRaises(ValidationError):
+            self.create_test_booking()

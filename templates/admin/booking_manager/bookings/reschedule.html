@@ -1,0 +1,29 @@
+{% extends "admin/base_site.html" %}
+
+{% block extrahead %}
+    {{ block.super }}
+    {{ form.media }}
+{% endblock %}
+
+{% block content %}
+
+<h1>Перенос записи</h1>
+
+<p>
+    Вы переносите запись:
+    <strong>{{ original }}</strong>
+</p>
+
+<form method="post">
+    {% csrf_token %}
+
+    {{ form.as_p }}
+
+    <input type="submit" value="Перенести" class="default">
+
+    <a href="{% url 'admin:booking_manager_bookings_change' original.pk %}">
+        Отмена
+    </a>
+</form>
+
+{% endblock %}

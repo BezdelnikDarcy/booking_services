@@ -10,6 +10,17 @@ class UserAdmin(admin.ModelAdmin):
         super().save_model(request, obj, form, change)
 
 
+@admin.register(ClientProfile)
+class ClientProfileAdmin(admin.ModelAdmin):
+    list_display = (
+        'user',
+    )
+    search_fields = (
+        'user__email',
+        'user__first_name',
+        'user__last_name',
+    )
+
 @admin.register(EmployeeProfile)
 class EmployeeProfileAdmin(admin.ModelAdmin):
     list_display = (
@@ -48,4 +59,15 @@ class EmployeeProfileAdmin(admin.ModelAdmin):
         ('Настройки', {
             'fields': ('work_time_hours', 'timezone_offset')
         }),
+    )
+
+@admin.register(AdminProfile)
+class AdminProfileAdmin(admin.ModelAdmin):
+    list_display = (
+        'user',
+    )
+    search_fields = (
+        'user__email',
+        'user__first_name',
+        'user__last_name',
     )
