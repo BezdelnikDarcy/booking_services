@@ -9,7 +9,7 @@ class ReviewsService:
     def _validate_client_get_service(booking, client):
         if booking.client != client:
             raise ValidationError(
-                "Отзыв может оставить только клиент из записи"
+                "Отзыв может оставить на свою запись"
             )
 
     @staticmethod
@@ -27,6 +27,23 @@ class ReviewsService:
                 "Можно оставить отзыв только после завершения записи"
             )
 
+    @staticmethod
+    def _validate_cannot_add_repeat_reviews(booking, client, employee):
+        if Reviews.objects.filter(
+                booking=booking,
+                client=client,
+                employee=employee,
+        ).exists():
+            raise ValidationError(
+                "Вы уже оставляли отзыв на эту услугу"
+            )
+
+    @staticmethod
+    def _validate_cannot_create_review_with_other_service(booking, service):
+        if booking.employee_service.service != service:
+            raise ValidationError(
+                "Нельзя оставить отзыв на услугу, не соответсвующую записи"
+            )
 
 
     @staticmethod
@@ -37,6 +54,10 @@ class ReviewsService:
         ReviewsService._validate_review_on_employee_service(booking, employee)
         #Проверка отзыва, что услуга завершена
         ReviewsService._validate_can_add_reviews_completed_booking(booking)
+        #Проверка на повторный отзыв
+        ReviewsService._validate_cannot_add_repeat_reviews(booking, client, employee)
+        #Проверка невозможности создания отзыва не на свой сервис
+        ReviewsService._validate_cannot_create_review_with_other_service(booking, service)
 
         review = Reviews.objects.create(
             client=client,
@@ -51,30 +72,32 @@ class ReviewsService:
 
 
     @staticmethod
-    def moderate(review, is_approved=True, comment=None):
+    def moderate_review(review, comment=None):
+        if review.is_deleted:
+            raise ValidationError(
+                "Нельзя модерировать удалённый отзыв"
+            )
+
         review.is_moderated = True
         review.moderated_at = timezone.now()
 
         if comment:
             review.moderation_comment = comment
 
-        if not is_approved:
-            review.is_deleted = True
+        review.save(update_fields=['moderation_comment', 'is_moderated', 'moderated_at'])
 
-        review.save()
-
-        if is_approved:
-            review.employee.update_rating()
-            review.employee.update_reviews_count()
+        review.employee.update_rating()
+        review.employee.update_reviews_count()
+        return review
 
 
     @staticmethod
-    def hide(review, comment=None):
+    def delete_review(review, comment=None):
         review.is_deleted = True
         review.moderated_at = timezone.now()
         if comment:
             review.moderation_comment = comment
-        review.save()
+        review.save(update_fields=['moderation_comment', 'is_deleted', 'moderated_at'])
 
         review.employee.update_rating()
         review.employee.update_reviews_count()

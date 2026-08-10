@@ -14,7 +14,12 @@ from booking_manager.v1.views.employee_service import EmployeeServiceListApiView
 from booking_manager.v1.views.notification import NotificationListApiView, NotificationDetailApiView
 from booking_manager.v1.views.promo_usage import PromoUsageListApiView, PromoUsageDetailApiView
 from booking_manager.v1.views.promocodes import PromoCodesListApiView, PromoCodesDetailApiView
-from booking_manager.v1.views.reviews import ReviewListApiView, ReviewDetailApiView
+from booking_manager.v1.views.reviews import (
+    ReviewListApiView,
+    ReviewDetailApiView,
+    ReviewModerateApiView,
+    ReviewDeleteApiView
+)
 from booking_manager.v1.views.salon_schedule import SalonScheduleListApiView, SalonScheduleDetailApiView
 from booking_manager.v1.views.services import ServiceListApiView, ServiceDetailApiView
 
@@ -43,6 +48,8 @@ urlpatterns = [
     path("promo-code/<int:pk>/", PromoCodesDetailApiView.as_view(), name="promo-code"),
     path("reviews/", ReviewListApiView.as_view(), name="reviews"),
     path("review/<int:pk>/", ReviewDetailApiView.as_view(), name="review"),
+    path("review/<int:pk>/moderate", ReviewModerateApiView.as_view(), name="review_moderate"),
+    path("review/<int:pk>/delete", ReviewDeleteApiView.as_view(), name="review_delete"),
     path("salon-schedules/", SalonScheduleListApiView.as_view(), name="salon-schedules"),
     path("salon-schedule/<int:pk>/", SalonScheduleDetailApiView.as_view(), name="salon-schedule"),
     path("services/", ServiceListApiView.as_view(), name="services"),

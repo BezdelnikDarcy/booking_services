@@ -19,3 +19,10 @@ class ReviewsSerializer(serializers.ModelSerializer):
             client=request.user.client_profile,
             **validated_data
         )
+
+
+class ReviewModerateSerializer(serializers.Serializer):
+    comment = serializers.CharField(
+        required=False,
+        allow_blank=True,
+    )

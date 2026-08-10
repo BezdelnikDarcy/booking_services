@@ -126,13 +126,3 @@ class Bookings(BaseModel):
     def service(self):
         return self.employee_service.service
 
-
-
-    def save(self, *args, **kwargs):
-
-        if not self.end_at and self.start_at and self.employee_service:
-            duration = self.employee_service.duration
-            self.end_at = self.start_at + timedelta(minutes=duration)
-        self.total_price = self.employee_service.price
-        self.final_price = self.total_price - self.discount_amount
-        super().save(*args, **kwargs)
