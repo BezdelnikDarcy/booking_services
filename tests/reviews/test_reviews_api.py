@@ -1,4 +1,6 @@
 from datetime import  datetime
+from decimal import Decimal
+
 from django.utils import timezone
 from rest_framework.test import APITestCase, APIClient
 from account.models.users import Users
@@ -20,8 +22,10 @@ from rest_framework import status
 from booking_manager.constants import ServiceStatus
 
 from booking_manager.models import Reviews
+
+from src.booking_manager.services.reviews_service import ReviewsService
 from tests.factories.services import  EmployeeServicesFactory
-from tests.factories.users import  TEST_PASSWORD, EmployeeFactory, ClientFactory
+from tests.factories.users import TEST_PASSWORD, EmployeeFactory, ClientFactory, AdminFactory
 
 
 class TestClientReviewsAPI(APITestCase):
@@ -187,3 +191,114 @@ class TestClientReviewsAPI(APITestCase):
         response = self.client.post(review_create_url, data=data)
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(Reviews.objects.count(), 1)
+
+
+class TestAdminReviewsAPI(APITestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.admin_user = AdminFactory()
+        token_url = reverse('token_obtain_pair')
+        response = self.client.post(token_url, data={
+            'email': self.admin_user.email,
+            'password': TEST_PASSWORD,
+        })
+        self.access_token = response.data['access']
+        self.client.credentials(HTTP_AUTHORIZATION=f"JWT {self.access_token}")
+        self.client_user = ClientFactory()
+        self.employee_user = EmployeeFactory()
+        self.employee_service = EmployeeServicesFactory(employee=self.employee_user.employee_profile)
+        self.start_at_1 = timezone.make_aware(
+            datetime(2026, 7, 14, 12, 0)
+        )
+        self.booking_1 = Bookings.objects.create(client=self.client_user.client_profile,
+                                               employee_service=self.employee_service, start_at=self.start_at_1)
+        BookingService.complete_booking(booking=self.booking_1)
+        self.rating_1 = 3
+        self.review_1 = ReviewsService.create_reviews(
+            client=self.client_user.client_profile,
+            employee=self.employee_user.employee_profile,
+            service=self.employee_service.service,
+            booking=self.booking_1,
+            rating=self.rating_1,
+        )
+        self.start_at_2 = timezone.make_aware(
+            datetime(2026, 7, 14, 13, 0)
+        )
+        self.booking_2 = Bookings.objects.create(client=self.client_user.client_profile,
+                                               employee_service=self.employee_service, start_at=self.start_at_2)
+        BookingService.complete_booking(booking=self.booking_2)
+        self.rating_2 = 5
+        self.review_2 = ReviewsService.create_reviews(
+            client=self.client_user.client_profile,
+            employee=self.employee_user.employee_profile,
+            service=self.employee_service.service,
+            booking=self.booking_2,
+            rating=self.rating_2,
+        )
+
+    def moderate_review_request(self, review):
+        review_moderate_url = reverse('review_moderate', args=[review.id])
+        comment = "test moderate comment"
+        data = {
+            'comment': comment,
+        }
+        response = self.client.post(review_moderate_url, data=data)
+        return response
+
+    def delete_review_request(self, review):
+        review_delete_url = reverse('review_delete', args=[review.id])
+        comment = "test moderate comment"
+        data = {
+            'comment': comment,
+        }
+        response = self.client.post(review_delete_url, data=data)
+        return response
+
+    #Тест модерирования отзыва
+    def test_moderate_reviews(self):
+        response = self.moderate_review_request(review=self.review_1)
+        self.review_1.refresh_from_db()
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(Reviews.objects.filter(is_moderated=True).count(), 1)
+        self.assertEqual(self.review_1.moderation_comment, response.data['moderation_comment'])
+        self.assertTrue(self.review_1.is_moderated)
+        self.assertIsNotNone(self.review_1.moderated_at)
+
+
+    #Тест расчёта рейтинга мастеру от нескольких комментариев
+    def test_calculated_rating_reviews(self):
+        avg_rating = Decimal(self.rating_1 + self.rating_2)/2
+        response = self.moderate_review_request(review=self.review_1)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        response = self.moderate_review_request(review=self.review_2)
+        self.employee_user.employee_profile.refresh_from_db()
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(self.employee_user.employee_profile.reviews_count, 2)
+        self.assertEqual(Reviews.objects.filter(is_moderated=True).count(), 2)
+        self.assertEqual(self.employee_user.employee_profile.rating, avg_rating)
+
+
+    #Тест удаления отзыва
+    def test_is_deleted_review(self):
+        response = self.delete_review_request(review=self.review_1)
+        self.review_1.refresh_from_db()
+        self.employee_user.employee_profile.refresh_from_db()
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(self.employee_user.employee_profile.reviews_count, 0)
+        self.assertEqual(Reviews.objects.filter(is_moderated=True).count(), 1)
+        self.assertEqual(Reviews.objects.filter(is_moderated=True).exclude(is_deleted=True).count(), 0)
+        self.assertEqual(self.employee_user.employee_profile.rating, Decimal("0.00"))
+        self.assertTrue(self.review_1.is_deleted)
+        self.assertTrue(self.review_1.is_moderated)
+
+    #Тест расчёта рейтинга удалённого и одобренного отзыва
+    def test_calculated_approved_and_is_deleted_reviews(self):
+        response = self.moderate_review_request(review=self.review_1)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        response = self.delete_review_request(review=self.review_2)
+        self.employee_user.employee_profile.refresh_from_db()
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(self.employee_user.employee_profile.reviews_count, 1)
+        self.assertEqual(Reviews.objects.filter(is_moderated=True).count(), 2)
+        self.assertEqual(Reviews.objects.filter(is_moderated=True).exclude(is_deleted=True).count(), 1)
+        self.assertEqual(self.employee_user.employee_profile.rating, self.review_1.rating)

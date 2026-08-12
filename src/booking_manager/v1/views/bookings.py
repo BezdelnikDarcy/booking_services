@@ -6,32 +6,23 @@ from rest_framework.response import Response
 from django.http import Http404
 from rest_framework.views import APIView
 from drf_spectacular.utils import extend_schema
-
 from account.models.users import UserType
 from booking_manager.services.booking_service import BookingService
-
-from booking_manager.v1.serializers.bookings import BookingCancelSerializer
-
+from booking_manager.v1.serializers.bookings import BookingCancelSerialize
 from booking_manager.v1.serializers.bookings import BookingBlankSerializer
+from booking_manager.v1.permissions import IsClient, IsEmployee, IsAdmin, CanAccessBooking
 
 
 class BookingActionBaseView(APIView):
+    permission_classes = (CanAccessBooking,)
+
     def get_object(self,request, pk):
         try:
             booking = Bookings.objects.get(pk=pk)
         except Bookings.DoesNotExist:
             raise Http404
 
-        user = request.user
-
-        if user.is_superuser or user.user_type == UserType.ADMIN:
-            return booking
-
-        if user.user_type == UserType.EMPLOYEE and booking.employee != user.employee_profile:
-            raise Http404
-
-        if user.user_type == UserType.CLIENT and booking.client != user.client_profile:
-            raise Http404
+        self.check_object_permissions(request, booking)
 
         return booking
 

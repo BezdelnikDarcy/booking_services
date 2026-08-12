@@ -128,7 +128,7 @@ class BookingService:
         return discount
 
     @staticmethod
-    def create_booking(client, employee_service, start_at, promo_code = None, discount_amount=None, **kwargs):
+    def create_booking(client, employee_service, start_at, promo_code = None, discount_amount=None, total_price=None, **kwargs):
         employee = employee_service.employee
         weekday = start_at.weekday()
         duration = employee_service.duration
@@ -153,7 +153,12 @@ class BookingService:
 
         with transaction.atomic():
             code = None
-            discount = Decimal("0.00")
+            price = total_price if total_price is not None else employee_service.price
+            if discount_amount is not None:
+                discount = discount_amount
+            else:
+                discount = Decimal("0.00")
+
             if promo_code:
                 try:
                     code = PromoCodes.objects.get(
@@ -161,10 +166,9 @@ class BookingService:
                     )
                 except PromoCodes.DoesNotExist:
                     raise ValidationError("Промокод не существует")
-                #Проверка валиде ли промокод
+                #Проверка валиден ли промокод
                 BookingService._validate_promo_code_is_valid(code)
 
-                price = employee_service.price
                 discount_value = code.discount_value
                 discount_type = code.discount_type
                 discount = BookingService.calculate_discount(discount_type,discount_value, price)
@@ -172,13 +176,15 @@ class BookingService:
                 code.used_count += 1
                 code.save(update_fields=['used_count'])
 
-
+            final_price = price - discount
 
             booking = Bookings.objects.create(
                 client=client,
                 employee_service=employee_service,
                 start_at=start_at,
+                total_price=price,
                 discount_amount=discount,
+                final_price=final_price,
                 **kwargs
             )
 
@@ -250,17 +256,12 @@ class BookingService:
             raise ValidationError(
                 "Нельзя перенести запись в прошлое"
             )
-        new_end_at = new_start_at + timedelta(
-            minutes=booking.employee_service.duration
-        )
         new_booking = BookingService.create_booking(
             client=booking.client,
             employee_service=booking.employee_service,
             start_at=new_start_at,
-            end_at=new_end_at,
             total_price=booking.total_price,
             discount_amount=booking.discount_amount,
-            final_price=booking.final_price,
             client_notes=booking.client_notes,
             status=BookingStatus.CONFIRMED,
             rescheduled_from=booking,

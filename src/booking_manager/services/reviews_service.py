@@ -94,10 +94,11 @@ class ReviewsService:
     @staticmethod
     def delete_review(review, comment=None):
         review.is_deleted = True
+        review.is_moderated = True
         review.moderated_at = timezone.now()
         if comment:
             review.moderation_comment = comment
-        review.save(update_fields=['moderation_comment', 'is_deleted', 'moderated_at'])
+        review.save(update_fields=['moderation_comment', 'is_deleted', 'moderated_at', 'is_moderated'])
 
         review.employee.update_rating()
         review.employee.update_reviews_count()
