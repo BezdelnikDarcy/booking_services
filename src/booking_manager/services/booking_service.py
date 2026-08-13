@@ -218,6 +218,7 @@ class BookingService:
 
         booking.status = BookingStatus.COMPLETED
         booking.save(update_fields=["status"])
+        return booking
 
 
     @staticmethod

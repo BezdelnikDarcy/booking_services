@@ -1,14 +1,20 @@
 from booking_manager.models import Reviews
 from booking_manager.v1.serializers.reviews import ReviewsSerializer, ReviewModerateSerializer
-from rest_framework.exceptions import PermissionDenied, NotAuthenticated
 from rest_framework import status
 from rest_framework.response import Response
 from django.http import Http404
 from rest_framework.views import APIView
 from drf_spectacular.utils import extend_schema
-from rest_framework.permissions import AllowAny, IsAdminUser
+from rest_framework.permissions import AllowAny
 from account.models.users import UserType
 from booking_manager.services.reviews_service import ReviewsService
+
+from booking_manager.v1.permissions import (
+    CanAccessEditReview,
+    IsAdmin,
+    IsClient,
+)
+
 
 
 class ReviewActionBaseView(APIView):
@@ -22,7 +28,11 @@ class ReviewActionBaseView(APIView):
 @extend_schema(tags=["Reviews"])
 class ReviewListApiView(APIView):
     serializer_class = ReviewsSerializer
-    permission_classes = (AllowAny,)
+
+    def get_permissions(self):
+        if self.request.method == "POST":
+            return [IsClient()]
+        return [AllowAny()]
 
     @extend_schema(
         summary="Получить список отзывов",
@@ -47,10 +57,6 @@ class ReviewListApiView(APIView):
         responses={201: ReviewsSerializer},
     )
     def post(self, request):
-        if not request.user.is_authenticated:
-            raise NotAuthenticated("Необходимо авторизоваться.")
-        if request.user.user_type != UserType.CLIENT :
-            raise PermissionDenied("Отзывы могут оставлять только клиенты.")
         serializer = ReviewsSerializer(data=request.data, context={"request": request})
         if serializer.is_valid():
             serializer.save()
@@ -61,7 +67,11 @@ class ReviewListApiView(APIView):
 @extend_schema(tags=["Reviews"])
 class ReviewDetailApiView(APIView):
     serializer_class = ReviewsSerializer
-    permission_classes = (AllowAny,)
+
+    def get_permissions(self):
+        if self.request.method == "PUT":
+            return [CanAccessEditReview()]
+        return [AllowAny()]
 
     def get_object(self, pk):
         try:
@@ -91,10 +101,8 @@ class ReviewDetailApiView(APIView):
         responses={200: ReviewsSerializer},
     )
     def put(self, request, pk):
-        if not request.user.is_authenticated:
-            raise NotAuthenticated("Необходимо авторизоваться.")
         review = self.get_object(pk)
-        self.check_can_edit_review(request, review)
+        self.check_object_permissions(request, review)
 
         serializer = ReviewsSerializer(review, data=request.data, context={"request": request})
         if serializer.is_valid():
@@ -103,18 +111,10 @@ class ReviewDetailApiView(APIView):
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
-    def check_can_edit_review(self, request, review):
-        if request.user.user_type != UserType.CLIENT:
-            raise PermissionDenied("Изменять отзыв может только клиент")
-        if review.client != request.user.client_profile:
-            raise PermissionDenied("Изменять можно только свой отзыв")
-        if review.is_moderated:
-            raise PermissionDenied("Нельзя изменять модерированный отзыв")
-
 @extend_schema(tags=["Reviews"])
 class ReviewModerateApiView(ReviewActionBaseView):
     serializer_class = ReviewsSerializer
-    permission_classes = (IsAdminUser,)
+    permission_classes = (IsAdmin,)
 
 
     @extend_schema(
@@ -135,7 +135,7 @@ class ReviewModerateApiView(ReviewActionBaseView):
 @extend_schema(tags=["Reviews"])
 class ReviewDeleteApiView(ReviewActionBaseView):
     serializer_class = ReviewsSerializer
-    permission_classes = (IsAdminUser,)
+    permission_classes = (IsAdmin,)
 
     @extend_schema(
         summary="Удалить отзыв",

@@ -1,6 +1,5 @@
 from booking_manager.models import Services
 from booking_manager.v1.serializers.services import ServicesSerializer
-from rest_framework.exceptions import PermissionDenied, NotAuthenticated
 from rest_framework import status
 from rest_framework.response import Response
 from django.http import Http404
@@ -10,12 +9,18 @@ from rest_framework.permissions import AllowAny
 from booking_manager.constants import ServiceStatus
 from account.models.users import UserType
 
+from booking_manager.v1.permissions import IsAdmin
 
 
 @extend_schema(tags=["Services"])
 class ServiceListApiView(APIView):
     serializer_class = ServicesSerializer
-    permission_classes = (AllowAny,)
+
+    def get_permissions(self):
+        if self.request.method == "POST":
+            return [IsAdmin()]
+        return [AllowAny()]
+
 
     @extend_schema(
         summary="Получить список всех услуг",
@@ -37,7 +42,6 @@ class ServiceListApiView(APIView):
         responses={201: ServicesSerializer},
     )
     def post(self, request):
-        self.check_admin_permissions(request)
 
         serializer = ServicesSerializer(data=request.data)
         if serializer.is_valid():
@@ -45,17 +49,14 @@ class ServiceListApiView(APIView):
             return Response(serializer.data, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-    def check_admin_permissions(self, request):
-        if not request.user.is_authenticated:
-            raise NotAuthenticated("Необходимо авторизоваться.")
-        if not (request.user.is_superuser or request.user.user_type == UserType.ADMIN):
-            raise PermissionDenied("Создать услуги может только администратор.")
-
-
 @extend_schema(tags=["Services"])
 class ServiceDetailApiView(APIView):
     serializer_class = ServicesSerializer
-    permission_classes = (AllowAny,)
+
+    def get_permissions(self):
+        if self.request.method == "PUT":
+            return [IsAdmin()]
+        return [AllowAny()]
 
     def get_object(self, pk):
         try:
@@ -83,7 +84,6 @@ class ServiceDetailApiView(APIView):
         responses={200: ServicesSerializer},
     )
     def put(self, request, pk):
-        self.check_admin_permissions(request)
         service = self.get_object(pk)
         serializer = ServicesSerializer(service, data=request.data)
         if serializer.is_valid():
@@ -92,8 +92,3 @@ class ServiceDetailApiView(APIView):
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
-    def check_admin_permissions(self, request):
-        if not request.user.is_authenticated:
-            raise NotAuthenticated("Необходимо авторизоваться.")
-        if not (request.user.is_superuser or request.user.user_type == UserType.ADMIN):
-            raise PermissionDenied("Изменять услуги может только администратор.")

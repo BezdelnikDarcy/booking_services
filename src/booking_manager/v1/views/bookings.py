@@ -1,16 +1,19 @@
 from booking_manager.models import Bookings
-from booking_manager.v1.serializers.bookings import BookingSerializer, BookingRescheduleSerializer
-from rest_framework.exceptions import PermissionDenied
+from booking_manager.v1.serializers.bookings import (
+    BookingSerializer,
+    BookingRescheduleSerializer,
+    BookingCancelSerializer,
+    BookingBlankSerializer
+)
 from rest_framework import status
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from django.http import Http404
 from rest_framework.views import APIView
 from drf_spectacular.utils import extend_schema
 from account.models.users import UserType
 from booking_manager.services.booking_service import BookingService
-from booking_manager.v1.serializers.bookings import BookingCancelSerialize
-from booking_manager.v1.serializers.bookings import BookingBlankSerializer
-from booking_manager.v1.permissions import IsClient, IsEmployee, IsAdmin, CanAccessBooking
+from booking_manager.v1.permissions import IsEmployee, IsAdmin, CanAccessBooking
 
 
 class BookingActionBaseView(APIView):
@@ -27,13 +30,10 @@ class BookingActionBaseView(APIView):
         return booking
 
 
-    def check_employee_or_admin(self, request):
-        if request.user.user_type == UserType.CLIENT:
-            raise PermissionDenied("Клиенты не могут изменять записи.")
-
 @extend_schema(tags=["Bookings"])
 class BookingListApiView(APIView):
     serializer_class = BookingSerializer
+    permission_classes = (IsAuthenticated,)
 
     @extend_schema(
         summary="Получить список всех записей",
@@ -94,6 +94,10 @@ class BookingDetailApiView(BookingActionBaseView):
 @extend_schema(tags=["Bookings"])
 class BookingMarkNoShowApiView(BookingActionBaseView):
     serializer_class = BookingBlankSerializer
+    permission_classes = (
+        IsAdmin | IsEmployee,
+        CanAccessBooking,
+    )
 
     @extend_schema(
         summary="Поставить неявку по записи",
@@ -101,7 +105,6 @@ class BookingMarkNoShowApiView(BookingActionBaseView):
         request=BookingBlankSerializer,
     )
     def post(self, request, pk):
-        self.check_employee_or_admin(request)
         booking = self.get_object(request, pk)
         booking = BookingService.mark_no_show(booking)
         serializer = BookingSerializer(booking)
@@ -114,6 +117,10 @@ class BookingMarkNoShowApiView(BookingActionBaseView):
 @extend_schema(tags=["Bookings"])
 class BookingCompleteApiView(BookingActionBaseView):
     serializer_class = BookingBlankSerializer
+    permission_classes = (
+        IsAdmin | IsEmployee,
+        CanAccessBooking,
+    )
 
     @extend_schema(
         summary="Завершает запись",
@@ -121,7 +128,6 @@ class BookingCompleteApiView(BookingActionBaseView):
         request=BookingBlankSerializer,
     )
     def post(self, request, pk):
-        self.check_employee_or_admin(request)
         booking = self.get_object(request, pk)
         booking = BookingService.complete_booking(booking)
         serializer = BookingSerializer(booking)
@@ -132,6 +138,10 @@ class BookingCompleteApiView(BookingActionBaseView):
 @extend_schema(tags=["Bookings"])
 class BookingCancelApiView(BookingActionBaseView):
     serializer_class = BookingCancelSerializer
+    permission_classes = (
+        IsAdmin | IsEmployee,
+        CanAccessBooking,
+    )
 
 
     @extend_schema(
@@ -141,15 +151,24 @@ class BookingCancelApiView(BookingActionBaseView):
         responses={200: BookingCancelSerializer},
     )
     def post(self, request, pk):
-        self.check_employee_or_admin(request)
         booking = self.get_object(request, pk)
-        booking = BookingService.cancel_booking(booking, reason=request.data.get("reason"))
-        serializer = BookingSerializer(booking)
-        return Response(serializer.data, status=status.HTTP_200_OK)
+        serializer = BookingCancelSerializer(data=request.data)
+        if serializer.is_valid():
+            booking = BookingService.cancel_booking(
+                booking,
+                serializer.validated_data["reason"],
+            )
+            serializer = BookingSerializer(booking)
+            return Response(serializer.data, status=status.HTTP_200_OK)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 @extend_schema(tags=["Bookings"])
 class BookingRescheduleApiView(BookingActionBaseView):
     serializer_class = BookingRescheduleSerializer
+    permission_classes = (
+        IsAdmin | IsEmployee,
+        CanAccessBooking,
+    )
 
     @extend_schema(
         summary="Переносит запись",
@@ -158,7 +177,6 @@ class BookingRescheduleApiView(BookingActionBaseView):
         responses={200: BookingSerializer},
     )
     def post(self, request, pk):
-        self.check_employee_or_admin(request)
         booking = self.get_object(request, pk)
         serializer = BookingRescheduleSerializer(data=request.data)
         if serializer.is_valid():

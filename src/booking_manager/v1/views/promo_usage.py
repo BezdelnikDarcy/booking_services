@@ -4,13 +4,13 @@ from rest_framework.response import Response
 from django.http import Http404
 from rest_framework.views import APIView
 from drf_spectacular.utils import extend_schema
-from rest_framework.permissions import IsAdminUser
+from booking_manager.v1.permissions import IsAdmin
 
 
 @extend_schema(tags=["PromoUsage"])
 class PromoUsageListApiView(APIView):
     serializer_class = PromoUsageSerializer
-    permission_classes = (IsAdminUser,)
+    permission_classes = (IsAdmin,)
 
     @extend_schema(
         summary="Получить список всех использований промокодов",
@@ -26,7 +26,7 @@ class PromoUsageListApiView(APIView):
 @extend_schema(tags=["PromoUsage"])
 class PromoUsageDetailApiView(APIView):
     serializer_class = PromoUsageSerializer
-    permission_classes = (IsAdminUser,)
+    permission_classes = (IsAdmin,)
 
     def get_object(self, pk):
         try:

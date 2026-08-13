@@ -40,7 +40,7 @@ class TestBookings(TestCase):
                 end_time=self.end_time_salon,
             )
          self.start_at = timezone.make_aware(
-            datetime(2026, 8, 14, 12, 0)
+            datetime(2026, 8, 15, 12, 0)
          )
 
          for weekday in range(7):
@@ -252,7 +252,7 @@ class TestBookings(TestCase):
     def test_reschedule_booking(self):
         booking = self.create_test_booking()
         new_start_at = timezone.make_aware(
-            datetime(2026, 8, 13, 12, 0)
+            datetime(2026, 8, 14, 12, 0)
         )
         new_booking = BookingService.reschedule_booking(booking=booking, new_start_at=new_start_at)
         self.assertEqual(Bookings.objects.count(), 2)

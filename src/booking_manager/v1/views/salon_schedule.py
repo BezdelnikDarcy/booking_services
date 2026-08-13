@@ -1,6 +1,5 @@
 from booking_manager.models import SalonSchedule
 from booking_manager.v1.serializers.salon_schedule import SalonScheduleSerializer
-from rest_framework.exceptions import PermissionDenied, NotAuthenticated
 from rest_framework import status
 from rest_framework.response import Response
 from django.http import Http404
@@ -9,12 +8,17 @@ from drf_spectacular.utils import extend_schema
 from rest_framework.permissions import AllowAny
 from account.models.users import UserType
 
+from booking_manager.v1.permissions import IsAdmin
 
 
 @extend_schema(tags=["SalonSchedule"])
 class SalonScheduleListApiView(APIView):
     serializer_class = SalonScheduleSerializer
-    permission_classes = (AllowAny,)
+
+    def get_permissions(self):
+        if self.request.method == "POST":
+            return [IsAdmin()]
+        return [AllowAny()]
 
     @extend_schema(
         summary="Получить список всех рабочих дней салона",
@@ -36,7 +40,6 @@ class SalonScheduleListApiView(APIView):
         responses={201: SalonScheduleSerializer},
     )
     def post(self, request):
-        self.check_admin_permissions(request)
 
         serializer = SalonScheduleSerializer(data=request.data)
         if serializer.is_valid():
@@ -44,17 +47,15 @@ class SalonScheduleListApiView(APIView):
             return Response(serializer.data, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-    def check_admin_permissions(self, request):
-        if not request.user.is_authenticated:
-            raise NotAuthenticated("Необходимо авторизоваться.")
-        if not (request.user.is_superuser or request.user.user_type == UserType.ADMIN):
-            raise PermissionDenied("Создать расписание может только администратор.")
-
 
 @extend_schema(tags=["SalonSchedule"])
 class SalonScheduleDetailApiView(APIView):
     serializer_class = SalonScheduleSerializer
-    permission_classes = (AllowAny,)
+
+    def get_permissions(self):
+        if self.request.method == "PUT":
+            return [IsAdmin()]
+        return [AllowAny()]
 
     def get_object(self, pk):
         try:
@@ -69,8 +70,11 @@ class SalonScheduleDetailApiView(APIView):
     )
     def get(self, request, pk):
         salon_schedule = self.get_object(pk)
-        if not salon_schedule.is_working and (request.user.user_type == UserType.CLIENT or not request.user.is_authenticated):
-            raise Http404
+        if not salon_schedule.is_working:
+            if not request.user.is_authenticated:
+                raise Http404
+            if request.user.user_type == UserType.CLIENT:
+                raise Http404
         serializer = SalonScheduleSerializer(salon_schedule)
         return Response(serializer.data)
 
@@ -81,7 +85,6 @@ class SalonScheduleDetailApiView(APIView):
         responses={200: SalonScheduleSerializer},
     )
     def put(self, request, pk):
-        self.check_admin_permissions(request)
         salon_schedule = self.get_object(pk)
         serializer = SalonScheduleSerializer(salon_schedule, data=request.data)
         if serializer.is_valid():
@@ -90,8 +93,3 @@ class SalonScheduleDetailApiView(APIView):
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
-    def check_admin_permissions(self, request):
-        if not request.user.is_authenticated:
-            raise NotAuthenticated("Необходимо авторизоваться.")
-        if not (request.user.is_superuser or request.user.user_type == UserType.ADMIN):
-            raise PermissionDenied("Изменять расписание может только администратор.")

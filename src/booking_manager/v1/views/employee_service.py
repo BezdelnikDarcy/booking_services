@@ -4,7 +4,6 @@ from booking_manager.models import EmployeeService
 from booking_manager.v1.serializers.employee_service import EmployeeServiceSerializer
 from booking_manager.v1.filters.employee_service import EmployeeServiceQueryFilter
 from django_filters.rest_framework import DjangoFilterBackend
-from rest_framework.exceptions import PermissionDenied, NotAuthenticated
 from rest_framework import status
 from rest_framework.response import Response
 from django.http import Http404
@@ -13,6 +12,7 @@ from drf_spectacular.utils import extend_schema
 from rest_framework.permissions import AllowAny
 from account.models.users import UserType
 
+from booking_manager.v1.permissions import IsAdmin
 
 
 @extend_schema(tags=["EmployeeService"])
@@ -22,7 +22,7 @@ class EmployeeServiceListApiView(generics.ListCreateAPIView):
                        filters.SearchFilter,]
     filterset_class = EmployeeServiceQueryFilter
     serializer_class = EmployeeServiceSerializer
-    permission_classes = (AllowAny,)
+
     search_fields = [
         "service__name",
         "employee__user__first_name",
@@ -31,6 +31,10 @@ class EmployeeServiceListApiView(generics.ListCreateAPIView):
         "price",
         "duration",
     ]
+    def get_permissions(self):
+        if self.request.method == "POST":
+            return [IsAdmin()]
+        return [AllowAny()]
 
     queryset = EmployeeService.objects.filter(is_active=True).select_related('service__category')
 
@@ -41,25 +45,22 @@ class EmployeeServiceListApiView(generics.ListCreateAPIView):
         responses={201: EmployeeServiceSerializer},
     )
     def post(self, request):
-        self.check_admin_permissions(request)
-
         serializer = EmployeeServiceSerializer(data=request.data)
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-    def check_admin_permissions(self, request):
-        if not request.user.is_authenticated:
-            raise NotAuthenticated("Необходимо авторизоваться.")
-        if not (request.user.is_superuser or request.user.user_type == UserType.ADMIN):
-            raise PermissionDenied("Создать услуги мастера может только администратор.")
 
 
 @extend_schema(tags=["EmployeeService"])
 class EmployeeServiceDetailApiView(APIView):
     serializer_class = EmployeeServiceSerializer
-    permission_classes = (AllowAny,)
+
+    def get_permissions(self):
+        if self.request.method == "PUT":
+            return [IsAdmin()]
+        return [AllowAny()]
 
     def get_object(self, pk):
         try:
@@ -87,17 +88,9 @@ class EmployeeServiceDetailApiView(APIView):
         responses={200: EmployeeServiceSerializer},
     )
     def put(self, request, pk):
-        self.check_admin_permissions(request)
         employee_service = self.get_object(pk)
         serializer = EmployeeServiceSerializer(employee_service, data=request.data)
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-
-
-    def check_admin_permissions(self, request):
-        if not request.user.is_authenticated:
-            raise NotAuthenticated("Необходимо авторизоваться.")
-        if not (request.user.is_superuser or request.user.user_type == UserType.ADMIN):
-            raise PermissionDenied("Изменять услуги мастера может только администратор.")

@@ -266,7 +266,7 @@ class TestClientEmployeeServiceAPI(APITestCase):
             'price': 70,
             'duration': 35,
         }
-        response = self.client.post(employee_service_detail_put_url, data=data)
+        response = self.client.put(employee_service_detail_put_url, data=data)
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
         self.employee_service.refresh_from_db()
         self.assertEqual(self.employee_service.price, Decimal(TEST_SERVICE_PRICE))
@@ -282,7 +282,7 @@ class TestClientEmployeeServiceAPI(APITestCase):
             'price': 70,
             'duration': 35,
         }
-        response = self.client.post(employee_service_detail_put_url, data=data)
+        response = self.client.put(employee_service_detail_put_url, data=data)
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
         self.employee_service.refresh_from_db()
         self.assertEqual(self.employee_service.price, Decimal(TEST_SERVICE_PRICE))
